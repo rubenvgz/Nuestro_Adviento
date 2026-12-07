@@ -29,7 +29,7 @@ button{font:inherit}
 header{text-align:center;padding:clamp(28px,5vw,56px) 16px 8px}
 header h1{font-size:clamp(34px,6vw,52px);line-height:1.05;margin:0;text-wrap:balance}
 header p{margin:8px 0 0;color:var(--soft);font-weight:600}
-main{max-width:1000px;margin:0 auto;padding:16px max(5vw,16px) 56px;display:grid;justify-items:center;gap:28px}
+main{max-width:1000px;margin:0 auto;padding:16px max(5vw,16px) 96px;display:grid;justify-items:center;gap:28px}
 </style>
 <header>
   <h1 id="title">Nuestro adviento</h1>
@@ -144,6 +144,38 @@ body.lock{overflow:hidden}
 }
 .ov .x{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.3);width:44px;height:44px;border-radius:50%;border:0;background:var(--cream);color:#3e2536;font-size:24px;cursor:pointer}
 </style>
+<style>
+.clock{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:8;width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;
+  background:var(--plum);color:#fff2cf;display:grid;place-items:center;box-shadow:0 10px 24px -8px rgba(60,30,45,.6);transition:transform .2s}
+.clock:hover{transform:scale(1.06)}.clock:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.clock[hidden]{display:none}
+.hist{position:fixed;inset:0;z-index:9;background:rgba(38,22,31,.6);display:flex;align-items:flex-end;justify-content:center}
+.hist[hidden]{display:none}
+.sheet{width:min(520px,100%);max-height:82vh;overflow:auto;background:#fffaf0;color:#3e2536;border-radius:22px 22px 0 0;padding:10px 18px max(22px,env(safe-area-inset-bottom));
+  animation:up .35s cubic-bezier(.2,.8,.2,1) both;overscroll-behavior:contain}
+@media(min-width:601px){.hist{align-items:center}.sheet{border-radius:22px}}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.grip{width:44px;height:5px;border-radius:9px;background:#e3d3c6;margin:2px auto 12px}
+.sheet h3{font-family:"DM Serif Display",Georgia,serif;font-weight:400;font-size:26px;margin:0}
+.sheet .sub{margin:2px 0 14px;color:#86587a;font-size:14px;font-weight:600}
+.sheet .row{display:flex;gap:12px;align-items:center;width:100%;min-height:64px;padding:8px;border:0;border-radius:14px;background:transparent;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.sheet .row:hover,.sheet .row:focus-visible{background:#f4e9df;outline:none}
+.sheet .row .card{flex:none;width:48px;height:48px;display:grid;place-items:center;box-shadow:none}
+.sheet .row .card::before{inset:3px;border-radius:7px}
+.sheet .row .num{font-size:24px;line-height:1}
+.sheet .row img{flex:none;width:48px;height:48px;border-radius:8px;object-fit:cover}
+.sheet .row .t{flex:1;min-width:0}
+.sheet .row b{display:block;font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .row span{display:block;font-size:13px;color:#86587a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet .empty{color:#86587a;text-align:center;padding:18px 0}
+.sheet .x2{display:block;width:100%;margin-top:12px;min-height:48px;border:0;border-radius:999px;background:#f4e9df;color:#5a3350;font-weight:800;cursor:pointer}
+</style>
+<button class="clock" id="clock" aria-label="Ver las cartas que ya leíste" hidden>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg>
+</button>
+<div class="hist" id="hist" hidden role="dialog" aria-modal="true" aria-label="Cartas leídas">
+  <div class="sheet"><div class="grip"></div><h3>Cartas leídas</h3><p class="sub" id="hsub"></p><div id="hlist"></div><button class="x2" id="hclose">Cerrar</button></div>
+</div>
 <div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-label="Tarjeta del día">
   <button class="x" id="close" aria-label="Cerrar">×</button>
   <div style="width:min(440px,100%)"><div id="ovc"></div><button class="back" id="back">Cerrar tarjeta</button></div>
@@ -270,6 +302,27 @@ const shut=()=>{ov.hidden=true;document.body.classList.remove("lock");ovc.innerH
 closeBtn.addEventListener("click",shut);document.getElementById("back").addEventListener("click",shut);
 ov.addEventListener("click",e=>{if(e.target===ov)shut();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!ov.hidden)shut();});
+const clock=document.getElementById("clock"),hist=document.getElementById("hist"),hlist=document.getElementById("hlist");
+function readDays(){const o=openDay(),seen=getOpened(),r=[];for(let d=1;d<=o;d++)if(o>=25||seen.has(d)||d===o)r.push(d);return r;}
+function openHist(){
+  const r=readDays();
+  document.getElementById("hsub").textContent=r.length?(r.length===1?"1 carta":r.length+" cartas")+" · toca una para volver a leerla":"";
+  hlist.innerHTML=r.length?r.slice().reverse().map(d=>{const x=D.days[d-1]||{};
+    return `<button class="row" data-h="${d}"><span class="card ${fam(d)}"><span class="num">${d}</span></span><span class="t"><b>${esc(x.titulo||("Día "+d))}</b><span>${esc(fecha(d))}${x.cancion?" · ♪ "+esc(x.cancion):""}</span></span>${COV[d-1]?`<img src="${COV[d-1]}" alt="">`:""}</button>`;}).join("")
+    :`<p class="empty">Todavía no hay cartas leídas.</p>`;
+  hist.hidden=false;document.body.classList.add("lock");document.getElementById("hclose").focus();
+}
+const closeHist=()=>{hist.hidden=true;if(ov.hidden)document.body.classList.remove("lock");clock.focus();};
+clock.addEventListener("click",openHist);
+document.getElementById("hclose").addEventListener("click",closeHist);
+hist.addEventListener("click",e=>{
+  if(e.target===hist){closeHist();return;}
+  const b=e.target.closest("button[data-h]");if(!b)return;
+  hist.hidden=true;last=clock;ovc.innerHTML=cardHTML(+b.dataset.h);ov.hidden=false;ov.scrollTop=0;document.body.classList.add("lock");closeBtn.focus();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!hist.hidden)closeHist();});
+const syncClock=()=>{clock.hidden=openDay()<1;};syncClock();setInterval(syncClock,30000);
+
 }
 </script>
 </body>
